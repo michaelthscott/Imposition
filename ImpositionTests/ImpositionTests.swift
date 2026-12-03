@@ -45,6 +45,21 @@ struct PageOrderTests {
         #expect(pages.sorted() == Array(0..<pageCount))
     }
 
+    @Test func twoFolioSignatureOrder() {
+        let expected: [[Int?]] = [[8, 1], [2, 7], [6, 3], [4, 5]]
+        #expect(pageNumbers(impose(pageCount: 8, foliosPerSignature: 2)) == expected)
+    }
+
+    @Test(arguments: [1, 4, 5, 40, 41, 100])
+    func bookletIsOneSignatureWithEveryPage(pageCount: Int) {
+        let folios = bookletFolios(pageCount: pageCount)
+        let spreads = impose(pageCount: pageCount, foliosPerSignature: folios)
+        #expect(spreads.count == folios * 2)
+        #expect(folios * 4 - pageCount < 4)
+        let pages = spreads.flatMap { [$0.left, $0.right] }.compactMap { $0 }
+        #expect(pages.sorted() == Array(0..<pageCount))
+    }
+
     @Test func paddingIsBlank() {
         // 33 pages: the second signature holds only page 33, on the front of its outer sheet.
         let second = Array(pageNumbers(impose(pageCount: 33))[16...])
@@ -92,12 +107,33 @@ struct PDFOutputTests {
         #expect(summary.inputPages == 40)
         #expect(summary.paddedPages == 64)
         #expect(summary.signatures == 2)
+        #expect(summary.foliosPerSignature == 8)
         #expect(summary.outputPages == 32)
 
         let document = try #require(CGPDFDocument(output as CFURL))
         #expect(document.numberOfPages == 32)
         let mediaBox = try #require(document.page(at: 1)).getBoxRect(.mediaBox)
         #expect(mediaBox.size == CGSize(width: 840, height: 595))
+    }
+
+    @Test(arguments: [(40, 10, 40), (41, 11, 44)])
+    func bookletWritesOneSignature(pageCount: Int, folios: Int, padded: Int) throws {
+        let input = try makePDF(pages: pageCount, size: CGSize(width: 420, height: 595))
+        let output = input.deletingPathExtension().appendingPathExtension("imposition.pdf")
+        defer {
+            try? FileManager.default.removeItem(at: input)
+            try? FileManager.default.removeItem(at: output)
+        }
+
+        let summary = try imposePDF(at: input, to: output, booklet: true)
+        #expect(summary.inputPages == pageCount)
+        #expect(summary.paddedPages == padded)
+        #expect(summary.signatures == 1)
+        #expect(summary.foliosPerSignature == folios)
+        #expect(summary.outputPages == padded / 2)
+
+        let document = try #require(CGPDFDocument(output as CFURL))
+        #expect(document.numberOfPages == padded / 2)
     }
 
     @Test func missingInputThrows() {

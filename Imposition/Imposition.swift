@@ -1,11 +1,14 @@
 import Foundation
 import CoreGraphics
 
-/// Number of folios (folded sheets) nested together in one signature.
-let foliosPerSignature = 8
+/// Default number of folios (folded sheets) nested together in one signature.
+let defaultFoliosPerSignature = 8
 
-/// Each folio carries four pages: two on the front of the sheet and two on the back.
-let pagesPerSignature = foliosPerSignature * 4
+/// Folios needed to hold `pageCount` pages in a single signature, so the folded
+/// sheets form one booklet that can be stapled through the fold.
+func bookletFolios(pageCount: Int) -> Int {
+    (pageCount + 3) / 4
+}
 
 /// One side of a printed sheet: the input page indices placed on the left and
 /// right halves. `nil` means that half is blank padding.
@@ -31,7 +34,9 @@ enum ImpositionError: LocalizedError {
 }
 
 /// Computes the order of spreads for printing `pageCount` pages as signatures of
-/// nested folios. The page count is padded up to a whole number of signatures.
+/// `foliosPerSignature` nested folios. Each folio carries four pages, two on the
+/// front of the sheet and two on the back. The page count is padded up to a
+/// whole number of signatures.
 ///
 /// Within a signature of `n` pages (0-based local indices), sheet `s` (0 is the
 /// outermost) carries:
@@ -39,10 +44,10 @@ enum ImpositionError: LocalizedError {
 ///   back:  left = 2s + 1,     right = n - 2 - 2s
 /// Spreads are emitted front then back for each sheet, outermost sheet first,
 /// which suits duplex printing flipped on the short edge.
-func impose(pageCount: Int) -> [Spread] {
-    guard pageCount > 0 else { return [] }
-    let signatureCount = (pageCount + pagesPerSignature - 1) / pagesPerSignature
-    let n = pagesPerSignature
+func impose(pageCount: Int, foliosPerSignature: Int = defaultFoliosPerSignature) -> [Spread] {
+    guard pageCount > 0, foliosPerSignature > 0 else { return [] }
+    let n = foliosPerSignature * 4
+    let signatureCount = (pageCount + n - 1) / n
 
     // Indices past the end of the input become blank padding.
     func slot(_ index: Int) -> Int? { index < pageCount ? index : nil }
@@ -65,6 +70,7 @@ struct ImpositionSummary {
     let inputPages: Int
     let paddedPages: Int
     let signatures: Int
+    let foliosPerSignature: Int
     let outputPages: Int
 }
 
@@ -98,7 +104,8 @@ private func draw(_ page: CGPDFPage, in rect: CGRect, context: CGContext) {
 }
 
 /// Reads the PDF at `inputURL` and writes the imposed signatures to `outputURL`.
-func imposePDF(at inputURL: URL, to outputURL: URL) throws -> ImpositionSummary {
+/// With `booklet`, every page goes into a single signature.
+func imposePDF(at inputURL: URL, to outputURL: URL, booklet: Bool = false) throws -> ImpositionSummary {
     guard let document = CGPDFDocument(inputURL as CFURL) else {
         throw ImpositionError.cannotOpen(inputURL.path)
     }
@@ -120,7 +127,8 @@ func imposePDF(at inputURL: URL, to outputURL: URL) throws -> ImpositionSummary 
 
     let leftRect = CGRect(x: 0, y: 0, width: half.width, height: half.height)
     let rightRect = CGRect(x: half.width, y: 0, width: half.width, height: half.height)
-    let spreads = impose(pageCount: pageCount)
+    let folios = booklet ? bookletFolios(pageCount: pageCount) : defaultFoliosPerSignature
+    let spreads = impose(pageCount: pageCount, foliosPerSignature: folios)
 
     for spread in spreads {
         context.beginPDFPage(nil)
@@ -135,6 +143,7 @@ func imposePDF(at inputURL: URL, to outputURL: URL) throws -> ImpositionSummary 
 
     return ImpositionSummary(inputPages: pageCount,
                              paddedPages: spreads.count * 2,
-                             signatures: spreads.count / (2 * foliosPerSignature),
+                             signatures: spreads.count / (2 * folios),
+                             foliosPerSignature: folios,
                              outputPages: spreads.count)
 }

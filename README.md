@@ -45,7 +45,7 @@ For the first signature, the first few output pages contain:
 ## Usage
 
 ```
-imposition <input.pdf> [output.pdf]
+imposition [--booklet] <input.pdf> [output.pdf]
 imposition --version
 ```
 
@@ -68,6 +68,26 @@ Wrote /Users/me/Documents/novel-imposition.pdf
 2. Take the sheets in groups of 8. Each group is one signature.
 3. Fold each group in half along the middle, keeping the sheets in order.
 4. Stack the signatures in order, then sew or glue them into the binding.
+
+### Booklets
+
+For a short document you want to staple rather than sew, use `--booklet` (or
+`-b`). Instead of signatures of 8 folios, every page goes into a single
+signature with as many folios as it needs. The page count is padded to a
+multiple of 4.
+
+```
+$ imposition --booklet zine.pdf
+Input pages:  22
+Padded pages: 24 (2 blank)
+Signatures:   1 of 6 folios
+Output pages: 12
+Wrote /Users/me/Documents/zine-imposition.pdf
+```
+
+Print it the same way, fold the whole stack in half, and staple along the
+fold. Thick booklets (more than about 10–12 sheets) are hard to fold and
+staple neatly, and the inner pages stick out at the fore-edge ("creep").
 
 Encrypted PDFs are supported only if they open without a password.
 
